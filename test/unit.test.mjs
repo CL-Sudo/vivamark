@@ -403,7 +403,7 @@ test('a CLI command loads the HTML parser, Markdown renderer and WebSocket serve
   for (const name of heavy) assert.ok(all.has(name), `${name} is imported by some chunk`);
 });
 
-test('neither the CLI nor the daemon loads undici, which an ES import of node:http would', async () => {
+test('neither the CLI nor the daemon loads undici, which an ES import of node:http does where node:http exports WebSocket', async () => {
   const { ROOT } = await import('./helpers/harness.mjs');
   const dist = path.join(ROOT, 'dist');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vivamark-undici-'));
@@ -417,7 +417,12 @@ test('neither the CLI nor the daemon loads undici, which an ES import of node:ht
       assert.ok(m, `the report was printed: ${r.stderr}`);
       return m[1] === 'true';
     };
-    assert.equal(undici(['--input-type=module', '-e', "import 'node:http';"]), true, 'the check sees undici when an ES import of node:http loads it');
+    // The check sees undici on any Node: the Headers global is one of undici's lazy getters.
+    assert.equal(undici(['--input-type=module', '-e', 'new Headers();']), true, 'the check sees undici when something loads it');
+    // Where node:http has lazy WebSocket getters (Node 22, not Node 20), listing an ES import's
+    // exports reads them and loads undici, hence the require in client.ts and daemon.ts.
+    const httpHasWebSocket = spawnSync(process.execPath, ['-p', "'WebSocket' in require('node:http')"], { encoding: 'utf8' }).stdout.trim() === 'true';
+    assert.equal(undici(['--input-type=module', '-e', "import 'node:http';"]), httpHasWebSocket, `an ES import of node:http loads undici exactly where node:http exports WebSocket (here: ${httpHasWebSocket})`);
     assert.equal(undici([path.join(dist, 'cli.js'), '--version']), false, 'a CLI command');
     assert.equal(undici([path.join(dist, 'cli.js'), 'status', '--json']), false, 'a CLI command that looks for the daemon');
     const chunks = fs.readdirSync(dist).filter((f) => f.startsWith('cli-') && f.endsWith('.js'));
