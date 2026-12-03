@@ -756,7 +756,8 @@ export function buildExport(file: string, opts: BuildOptions): BuiltExport {
         for (const a of el.attrs.filter((x) => x.name === 'href')) {
           if (a.value.trim().startsWith('#')) continue;
           const url = tag === 'use' ? null : inliner.dataUrl(a.value, root);
-          if (tag === 'use') resolveRef(a.value, root, root).kind === 'remote' ? inliner.report.removed.push(a.value) : inliner.report.missing.push(a.value);
+          // A <use> of another file cannot point into a data: URL: it is taken out and reported.
+          if (tag === 'use') (resolveRef(a.value, root, root).kind === 'remote' ? inliner.report.removed : inliner.report.missing).push(a.value);
           if (url === null) el.attrs = el.attrs.filter((x) => x !== a);
           else a.value = url;
         }
