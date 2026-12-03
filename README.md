@@ -335,6 +335,52 @@ it cannot drift from the installed CLI. It is generated from the guide's text:
 after changing `src/guide.ts`, run `npm run skill`; a test fails when the
 committed stub is out of date.
 
+## Exporting a page
+
+To keep or pass on a page as the reviewer sees it, export it to one HTML
+file, to a PDF, or both:
+
+```sh
+node dist/cli.js export examples/plan.html               # plan.export.html, here
+node dist/cli.js export examples/plan.html --pdf         # plan.export.pdf
+node dist/cli.js export examples/plan.md --html --pdf --theme raster
+node dist/cli.js export examples/plan.html -o ~/plan.html --no-notes
+```
+
+The export is the page in a theme: its colours and fonts, as the page
+tokens give them on the review page (`--theme`, by default the configured
+theme, `VIVAMARK_THEME` or `"theme"` in the config file, else Gumdrop). A
+theme picked in a browser is not known to the CLI, so name it if it differs.
+If the file has a review, its notes come too: each note's mark and number
+drawn on the page, in the theme's style, and after the page a list of the
+notes with what each points at, its status, the agent's replies, the notes
+from the agent, and the decisions and messages. A note whose place is gone
+from the page is listed, not drawn. Queued notes not yet sent are not
+included, and attached files are named, not included. `--no-notes` exports
+the page alone. Reading the notes starts the review server if it is not
+running, as `status` does.
+
+The HTML file holds everything it needs. Stylesheets, scripts, images and
+fonts in the page's folder are inlined; anything on another host is taken
+out and listed (`removed`), as is a local file outside the page's folder
+(`missing`), and a Content-Security-Policy in the file refuses any request
+that is left. It opens from `file://` with no network and no vivamark.
+
+The PDF is that same file printed by the Chrome or Chromium `render` uses
+(`VIVAMARK_CHROME`, or one on PATH; never downloaded), with the network kept
+off the same way and page script off, on A4 (`--paper letter` for Letter).
+For paper, code wraps instead of running off the sheet, figures, images and
+tables shrink to the width, nothing scrolls, the theme's background runs to
+the edges, and figures, rows and headings are kept with what follows where
+they fit. `--html` needs no browser.
+
+Files go to the current directory as `<name>.export.html` and
+`<name>.export.pdf` unless `-o` names one (one format with `-o`). vivamark
+never writes the reviewed file, and refuses an `-o` that names it.
+`--json` reports `{schema, file, theme, notes, agent_notes, marks: {drawn,
+orphaned}, html: {path, bytes}, pdf: {path, bytes, pages, paper, browser},
+inlined, removed, missing}`.
+
 ## Ending a review
 
 When the work is done, the agent ends the review, with a message if it likes:

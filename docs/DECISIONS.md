@@ -350,3 +350,20 @@ notes the way the panel layout does.
 This narrows "Which layouts" in the fold entry above: Raster and Riso
 fold now. It widens "The floor" in the text size entry above to the index
 layouts.
+
+## 2026-12-03: Export a page to HTML and PDF
+
+Asked: "make vivamark able to export its page to html and pdf". The choices
+below were the worker's, recorded for review as reversible defaults.
+
+| Topic | Decision | Why |
+|---|---|---|
+| Entry point | A command: `vivamark export <file> [--html] [--pdf] [-o file] [--theme name] [--no-notes] [--paper a4\|letter] [--json]`. HTML by default; both at once without `-o`. No control on the review page for now. | Every other vivamark action an agent or person runs is a command; a page control would need the server to write files or run a browser on a request from a page, a new kind of power for the review page. |
+| What is exported | The page as the reviewer sees it: the saved file (or the page vivamark renders from a Markdown file) in a theme, with the review's notes. Not the review page around it (bar, panel). | That is the content worth keeping or sending; the review page's controls do nothing outside vivamark. |
+| The theme | `--theme`, by default the configured one (`VIVAMARK_THEME`, `"theme"` in the config file, Gumdrop). The page tokens, the bundled faces the theme uses, and the mark tokens (read from the review page's own stylesheet), as the page script gives them; the design CSS's names are mapped for a page whose own styles declare them, found in its CSS text rather than from computed style. | A choice made in a browser lives in that browser's storage, which the CLI cannot read. |
+| Notes | Included when the file has a review, from the server's own view of it (`GET /api/s/<id>`, the review page's source), starting the server like `status` does. On the page, each note sent and each agent note still shown is drawn as the review page draws it, but into the page's tree: an element outlined (a table row by its cells), a quote highlighted, a numbered pin beside it in the theme's style. After the page, a section lists every note with its target, status, the agent's replies, the agent's notes, decisions and messages. A note whose place is gone is listed, not drawn. Queued notes (in the browser only) and attachments' contents are not included. `--no-notes` leaves them all out. | The brief's recommendation: the page as the reader sees it now. In the tree, a mark stays with what it marks at any width and across page breaks; the review page's floating layer would not. |
+| Self-contained | Files in the page's folder (what the review server would serve: no dotfiles, nothing outside) are inlined as data: URLs or inline styles and scripts, CSS `url()` and `@import` included. Anything with a host is removed and reported; so is a local file that cannot be inlined. A `Content-Security-Policy` meta tag (`default-src 'none'`, data: and inline only) refuses any request left. The page's own scripts stay, inlined. | Opens from `file://` offline, and is shown to fetch nothing, by a browser test with the network off. |
+| PDF | Printed by `render`'s guarded browser: one launcher, `withPage`, now shared, with the same flags, request refusal and page script off. A4 by default. For print only: code wraps, figures, images and tables shrink to the width, nothing scrolls, and the page margin is the root element's padding cloned onto every page, so the theme's background runs to the sheet's edges. | Non-negotiable 2 and no new dependency. A browser test checks that in print layout nothing is wider than an A4 sheet. |
+| Writes | The output files only: in the current directory unless `-o`; never the reviewed file, which `-o` may not name. | Non-negotiable 4. |
+
+This supersedes nothing.
