@@ -224,9 +224,9 @@ function pathToImport(p) {
 }
 
 /** Runs the built CLI. Resolves with { code, stdout, stderr }; never rejects on a non-zero exit. */
-export function runCli(args, env, { input, timeoutMs = 30_000 } = {}) {
+export function runCli(args, env, { input, timeoutMs = 30_000, cwd } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [CLI, ...args], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [CLI, ...args], { env, cwd, stdio: ['pipe', 'pipe', 'pipe'] });
     cliRuns.add(child);
     let stdout = '';
     let stderr = '';

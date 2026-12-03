@@ -379,9 +379,10 @@ function placePin(el: Element, pin: Element): void {
   }
   const tag = el.tagName;
   if (ROW_TAGS.has(tag)) {
+    // In the row's last cell, floated right: beside the row, as on the review page.
     let cell: Element | null = null;
     walk(el, (c) => {
-      if (!cell && (c.tagName === 'td' || c.tagName === 'th')) cell = c;
+      if (c.tagName === 'td' || c.tagName === 'th') cell = c;
     });
     if (cell) {
       setAttr(pin, 'data-float', '');
@@ -414,7 +415,13 @@ function outlined(doc: Doc, el: Element): Element {
 
 function markElement(doc: Doc, target: Element, m: MarkPlan, prefix: string): void {
   const el = outlined(doc, target);
-  setAttr(el, 'data-vivamark-export-mark', m.agent ? 'agent' : 'sent');
+  const style = m.agent ? 'agent' : 'sent';
+  const cells = el.tagName === 'tr' && el.namespaceURI === HTML_NS ? kids(el).filter((c): c is Element => isElement(c) && (c.tagName === 'td' || c.tagName === 'th')) : [];
+  if (cells.length) {
+    // A browser hardly draws an outline on a table row: the row's cells draw it between them.
+    cells.forEach((c, k) => setAttr(c, 'data-vivamark-export-cell', [style, k === 0 ? 'first' : '', k === cells.length - 1 ? 'last' : ''].filter(Boolean).join(' ')));
+    setAttr(el, 'data-vivamark-export-row', style);
+  } else setAttr(el, 'data-vivamark-export-mark', style);
   placePin(el, pinFor(m, prefix));
 }
 
@@ -508,21 +515,24 @@ function drawMarks(doc: Doc, plans: MarkPlan[], prefix: string): { drawn: number
 }
 
 /** What the review page draws: each sent note not orphaned, and each agent note still shown. */
-function markPlans(review: ReviewView): MarkPlan[] {
+function markPlans(review: ReviewView): { plans: MarkPlan[]; orphaned: number } {
   const style = (status?: string): MarkPlan['style'] => (status === 'addressed' || status === 'resolved' ? 'done' : status === 'question' || status === 'declined' ? 'ask' : '');
   const anchorOf = (a: NonNullable<ReviewView['notes'][number]['note']['anchor']>) => (a.current && a.state === 'moved' ? { ...a, stable_id: a.current.stable_id, selector: a.current.selector } : a);
   const plans: MarkPlan[] = [];
+  let orphaned = 0;
   review.notes.forEach((e, i) => {
     const a = e.note.anchor;
+    if (a?.state === 'orphaned') orphaned++;
     if (!a || e.note.kind === 'page' || a.state === 'orphaned') return;
     plans.push({ label: String(i + 1), style: style(e.note.status), agent: false, kind: e.note.kind, anchor: anchorOf(a) });
   });
   for (const n of review.agent_notes) {
     const a = n.anchor;
+    if ((n.status ?? 'shown') === 'shown' && a?.state === 'orphaned') orphaned++;
     if (!a || n.kind === 'page' || (n.status ?? 'shown') !== 'shown' || a.state === 'orphaned') continue;
     plans.push({ label: agentLabel(n.id), style: 'agent', agent: true, kind: n.kind, anchor: anchorOf(a) });
   }
-  return plans;
+  return { plans, orphaned };
 }
 
 function agentLabel(id: string): string {
@@ -630,6 +640,11 @@ vivamark-pin[data-style="sent"]{border-radius:0;}`
     : '';
   return `[data-vivamark-export-mark]{outline:var(--mk-target-line);outline-offset:var(--mk-target-offset);box-shadow:var(--mk-target-shadow);}
 [data-vivamark-export-mark="agent"]{outline:var(--mk-target-line-agent);}
+[data-vivamark-export-cell]{--vmx-c:var(--vmx-line-colour);box-shadow:inset 0 var(--vmx-line-width) 0 var(--vmx-c),inset 0 calc(-1 * var(--vmx-line-width)) 0 var(--vmx-c);}
+[data-vivamark-export-cell~="agent"]{--vmx-c:var(--vmx-line-colour-agent);}
+[data-vivamark-export-cell~="first"]{box-shadow:inset 0 var(--vmx-line-width) 0 var(--vmx-c),inset 0 calc(-1 * var(--vmx-line-width)) 0 var(--vmx-c),inset var(--vmx-line-width) 0 0 var(--vmx-c);}
+[data-vivamark-export-cell~="last"]{box-shadow:inset 0 var(--vmx-line-width) 0 var(--vmx-c),inset 0 calc(-1 * var(--vmx-line-width)) 0 var(--vmx-c),inset calc(-1 * var(--vmx-line-width)) 0 0 var(--vmx-c);}
+[data-vivamark-export-cell~="first"][data-vivamark-export-cell~="last"]{box-shadow:inset 0 0 0 var(--vmx-line-width) var(--vmx-c);}
 vivamark-mark{background:var(--mk-text-bg);box-shadow:var(--mk-text-line);border-radius:3px;color:inherit;}
 vivamark-mark[data-agent="true"]{background:var(--mk-text-bg-agent);}
 vivamark-pin{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:22px;height:22px;padding:0 6px;margin:0 2px 0 6px;vertical-align:middle;white-space:nowrap;font:var(--mk-font);text-align:center;text-indent:0;letter-spacing:normal;text-transform:none;border-radius:var(--mk-pin-radius);box-shadow:var(--mk-pin-shadow);${pin('')}}
@@ -711,7 +726,13 @@ export function buildExport(file: string, opts: BuildOptions): BuiltExport {
   }
   const doc = loadDoc(kind, source, path.basename(file));
   const prefix = theme.pinPrefix ?? '';
-  const marks = opts.review ? drawMarks(doc, markPlans(opts.review), prefix) : { drawn: 0, orphaned: 0 };
+  let marks = { drawn: 0, orphaned: 0 };
+  if (opts.review) {
+    // A note the server already finds gone is not drawn, and counts as gone like one this page has lost since.
+    const { plans, orphaned } = markPlans(opts.review);
+    const drawn = drawMarks(doc, plans, prefix);
+    marks = { drawn: drawn.drawn, orphaned: drawn.orphaned + orphaned };
+  }
 
   const root = fs.realpathSync(path.dirname(file));
   const inliner = new Inliner(root);
@@ -819,7 +840,16 @@ export function buildExport(file: string, opts: BuildOptions): BuiltExport {
   mk['--mk-font'] = markFont(mk['--mk-font'] ?? '700 11px/1 system-ui, sans-serif');
   const declares = (name: string) => cssTexts.some((css) => new RegExp(`(^|[;{\\s])${name.replace(/[-]/g, '\\-')}\\s*:`).test(css));
   const guide = GUIDE_SIGNATURE.every(declares);
-  const rootDecls = [...Object.entries(tokens), ...MARK_TOKENS.filter((t) => mk[t]).map((t) => [t, mk[t]] as const)].map(([k, v]) => `${k}:${v};`).join('');
+  // A row's mark is drawn by its cells as inset shadows: the line's width and colour, from the theme's line.
+  const line = (v: string | undefined) => /^\s*([\d.]+px)\s+[a-z]+\s+(.+?)\s*$/i.exec(v ?? '');
+  const sentLine = line(mk['--mk-target-line']);
+  const agentLine = line(mk['--mk-target-line-agent']);
+  const rowDecls: [string, string][] = [
+    ['--vmx-line-width', sentLine?.[1] ?? '2px'],
+    ['--vmx-line-colour', sentLine?.[2] ?? 'currentColor'],
+    ['--vmx-line-colour-agent', agentLine?.[2] ?? sentLine?.[2] ?? 'currentColor'],
+  ];
+  const rootDecls = [...Object.entries(tokens), ...MARK_TOKENS.filter((t) => mk[t]).map((t) => [t, mk[t]] as const), ...rowDecls].map(([k, v]) => `${k}:${v};`).join('');
   const themeCss = [
     fontFaces([tokens['--vivamark-font-body'], tokens['--vivamark-font-heading'], mk['--mk-font']]),
     `:root{${rootDecls}}`,
