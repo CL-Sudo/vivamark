@@ -343,16 +343,24 @@ function lineOfId(html: string, id: string | null): number | null {
   return m ? html.slice(0, m.index).split('\n').length : null;
 }
 
-export async function renderPage(file: string, opts: RenderOptions = {}): Promise<RenderResult> {
-  const chrome = opts.chrome ?? findChrome();
-  if (!chrome) {
-    throw new RenderError(`no Chrome or Chromium found: looked for VIVAMARK_CHROME, then ${CHROME_NAMES.join(', ')} on PATH. Install one (vivamark never downloads a browser) or set VIVAMARK_CHROME to its path`);
-  }
-  const html = fs.readFileSync(file, 'utf8');
-  const width = opts.width ?? 1000;
-  const mode = opts.dark ? 'dark' : 'light';
-  const outDir = path.resolve(opts.outDir ?? defaultOutDir(file));
-  fs.mkdirSync(outDir, { recursive: true });
+/** One page in a guarded browser, for the work done in it: render's drawing, export's PDF. */
+export interface PageSession {
+  send(method: string, params?: Json): Promise<Json>;
+  /** Loads a URL and resolves at its load event. */
+  navigate(url: string): Promise<void>;
+  /** Requests for anything but a local file, each refused. */
+  blocked: string[];
+  /** Every such request as it failed in the browser, with Chrome's network error. */
+  failed: { url: string; error: string }[];
+}
+
+/**
+ * Starts the browser with the launch flags that close every way out, opens
+ * one page with page script switched off and, unless `intercept` is false,
+ * every request but one for a local file refused, runs `work` in it, then
+ * closes the browser and removes its throwaway profile.
+ */
+export async function withPage<T>(chrome: string, opts: { timeoutMs?: number; intercept?: boolean }, work: (page: PageSession) => Promise<T>): Promise<T> {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'vivamark-chrome-'));
   const child: ChildProcess = spawn(chrome, chromeArgs(profile), { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
   let stderr = '';
@@ -373,14 +381,13 @@ export async function renderPage(file: string, opts: RenderOptions = {}): Promis
 
   const blocked: string[] = [];
   const requested = new Map<string, string>();
-  const failed: RenderResult['failed'] = [];
+  const failed: PageSession['failed'] = [];
   const local = (url: string) => /^(file|data|blob|about):/i.test(url);
-  const work = async (): Promise<RenderResult> => {
+  const run = async (): Promise<T> => {
     const { targetId } = (await cdp.send('Target.createTarget', { url: 'about:blank' })) as { targetId: string };
     const { sessionId } = (await cdp.send('Target.attachToTarget', { targetId, flatten: true })) as { sessionId: string };
     const send = (method: string, params: Json = {}) => cdp.send(method, params, sessionId);
     let loaded: () => void = () => {};
-    const load = new Promise<void>((resolve) => (loaded = resolve));
     cdp.on((method, params, sid) => {
       if (sid !== sessionId) return;
       if (method === 'Page.loadEventFired') loaded();
@@ -405,10 +412,52 @@ export async function renderPage(file: string, opts: RenderOptions = {}): Promis
     // Review pages carry no script of their own (lint errors on one): none runs here either, so the
     // drawing is the saved markup, and nothing in the page can open a socket.
     await send('Emulation.setScriptExecutionDisabled', { value: true });
+    const navigate = async (url: string) => {
+      const load = new Promise<void>((resolve) => (loaded = resolve));
+      await send('Page.navigate', { url });
+      await load;
+    };
+    return work({ send, navigate, blocked, failed });
+  };
+
+  try {
+    return await Promise.race([run(), timeout]);
+  } finally {
+    clearTimeout(timer);
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    try {
+      await Promise.race([cdp.send('Browser.close'), wait(2000)]);
+    } catch {
+      // Already gone.
+    }
+    // Let the browser and its helpers finish writing the profile before it is removed.
+    await Promise.race([exited, wait(5000)]);
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill('SIGKILL');
+      await Promise.race([exited, wait(2000)]);
+    }
+    try {
+      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    } catch {
+      // A helper still writing: the throwaway profile is left in the temp directory, the work stands.
+    }
+  }
+}
+
+export async function renderPage(file: string, opts: RenderOptions = {}): Promise<RenderResult> {
+  const chrome = opts.chrome ?? findChrome();
+  if (!chrome) {
+    throw new RenderError(`no Chrome or Chromium found: looked for VIVAMARK_CHROME, then ${CHROME_NAMES.join(', ')} on PATH. Install one (vivamark never downloads a browser) or set VIVAMARK_CHROME to its path`);
+  }
+  const html = fs.readFileSync(file, 'utf8');
+  const width = opts.width ?? 1000;
+  const mode = opts.dark ? 'dark' : 'light';
+  const outDir = path.resolve(opts.outDir ?? defaultOutDir(file));
+  fs.mkdirSync(outDir, { recursive: true });
+  return withPage(chrome, { timeoutMs: opts.timeoutMs, intercept: opts.intercept }, async ({ send, navigate, blocked, failed }): Promise<RenderResult> => {
     await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
     await send('Emulation.setEmulatedMedia', { media: 'screen', features: [{ name: 'prefers-color-scheme', value: mode }] });
-    await send('Page.navigate', { url: pathToFileURL(file).href });
-    await load;
+    await navigate(pathToFileURL(file).href);
     const evaluated = (await send('Runtime.evaluate', {
       expression: `document.fonts.ready.then(() => (${measure.toString()})())`,
       awaitPromise: true,
@@ -464,30 +513,7 @@ export async function renderPage(file: string, opts: RenderOptions = {}): Promis
       warnings: problems.length - errors,
       problems,
     };
-  };
-
-  try {
-    return await Promise.race([work(), timeout]);
-  } finally {
-    clearTimeout(timer);
-    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-    try {
-      await Promise.race([cdp.send('Browser.close'), wait(2000)]);
-    } catch {
-      // Already gone.
-    }
-    // Let the browser and its helpers finish writing the profile before it is removed.
-    await Promise.race([exited, wait(5000)]);
-    if (child.exitCode === null && child.signalCode === null) {
-      child.kill('SIGKILL');
-      await Promise.race([exited, wait(2000)]);
-    }
-    try {
-      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    } catch {
-      // A helper still writing: the throwaway profile is left in the temp directory, the render stands.
-    }
-  }
+  });
 }
 
 /** 0 clean, 1 errors, 2 warnings only: as lint. */

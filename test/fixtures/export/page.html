@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Export check</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="https://example.com/remote.css">
+<link rel="preconnect" href="https://fonts.example.com">
+<script src="app.js"></script>
+<style>
+  :root { --page-bg: var(--vivamark-bg, #ffffff); }
+  body { background: var(--page-bg); color: var(--vivamark-text, #1f2937); font-family: var(--vivamark-font-body, system-ui, sans-serif); max-width: 980px; margin: 32px auto; padding: 0 24px; }
+  h1, h2 { font-family: var(--vivamark-font-heading, inherit); }
+  .viz { overflow-x: auto; }
+  .viz svg { display: block; width: 100%; min-width: 900px; height: auto; }
+  table { border-collapse: collapse; }
+  th, td { border: 1px solid var(--vivamark-border, #d0d7de); padding: 4px 8px; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="banner"></div>
+<h1 id="title">Export check</h1>
+<p id="intro">This page has a diagram drawn inline, an image beside the page, a long code block and a wide table, so an export can be checked for clipping. A Director or Attestor reviews it.</p>
+<h2 id="flow-h">The flow</h2>
+<figure id="flow" class="viz">
+<svg viewBox="0 0 900 200" role="img" aria-label="Three steps in a row">
+  <rect x="10" y="60" width="260" height="80" rx="12" fill="#0369a1"/>
+  <text x="140" y="108" font-size="22" fill="#ffffff" text-anchor="middle">Write the page</text>
+  <rect x="320" y="60" width="260" height="80" rx="12" fill="#be123c"/>
+  <text x="450" y="108" font-size="22" fill="#ffffff" text-anchor="middle">Review with notes</text>
+  <rect x="630" y="60" width="260" height="80" rx="12" fill="#15803d"/>
+  <text x="760" y="108" font-size="22" fill="#ffffff" text-anchor="middle">RIGHT EDGE END</text>
+</svg>
+<figcaption>The flow, drawn inline: its right end says RIGHT EDGE END.</figcaption>
+</figure>
+<h2 id="image-h">An image beside the page</h2>
+<p><img id="diagram" src="diagram.svg" alt="The loop as a picture" width="900" height="240"></p>
+<p><img id="remote" src="https://example.com/remote.png" alt="A picture on another host"></p>
+<h2 id="code-h">A long code block</h2>
+<pre id="code"><code>const step1 = await run('step 1', { retries: 1, timeoutMs: 250 }); // line 1
+const step2 = await run('step 2', { retries: 2, timeoutMs: 500 }); // line 2
+const step3 = await run('step 3', { retries: 3, timeoutMs: 750 }); // line 3
+const step4 = await run('step 4', { retries: 0, timeoutMs: 1000 }); // line 4
+const step5 = await run('step 5', { retries: 1, timeoutMs: 1250 }); // line 5
+const step6 = await run('step 6', { retries: 2, timeoutMs: 1500 }); // line 6
+const step7 = await run('step 7', { retries: 3, timeoutMs: 1750 }); // line 7
+const step8 = await run('step 8', { retries: 0, timeoutMs: 2000 }); // line 8
+const step9 = await run('step 9', { retries: 1, timeoutMs: 2250 }); // line 9
+// line 10: this line is long on purpose and must wrap on paper rather than run off the edge of the sheet this line is long on purpose and must wrap on paper rather than run off the edge of the sheet END-OF-LINE-10
+const step11 = await run('step 11', { retries: 3, timeoutMs: 2750 }); // line 11
+const step12 = await run('step 12', { retries: 0, timeoutMs: 3000 }); // line 12
+const step13 = await run('step 13', { retries: 1, timeoutMs: 3250 }); // line 13
+const step14 = await run('step 14', { retries: 2, timeoutMs: 3500 }); // line 14
+const step15 = await run('step 15', { retries: 3, timeoutMs: 3750 }); // line 15
+const step16 = await run('step 16', { retries: 0, timeoutMs: 4000 }); // line 16
+const step17 = await run('step 17', { retries: 1, timeoutMs: 4250 }); // line 17
+const step18 = await run('step 18', { retries: 2, timeoutMs: 4500 }); // line 18
+const step19 = await run('step 19', { retries: 3, timeoutMs: 4750 }); // line 19
+// line 20: this line is long on purpose and must wrap on paper rather than run off the edge of the sheet this line is long on purpose and must wrap on paper rather than run off the edge of the sheet END-OF-LINE-20
+const step21 = await run('step 21', { retries: 1, timeoutMs: 5250 }); // line 21
+const step22 = await run('step 22', { retries: 2, timeoutMs: 5500 }); // line 22
+const step23 = await run('step 23', { retries: 3, timeoutMs: 5750 }); // line 23
+const step24 = await run('step 24', { retries: 0, timeoutMs: 6000 }); // line 24
+const step25 = await run('step 25', { retries: 1, timeoutMs: 6250 }); // line 25
+const step26 = await run('step 26', { retries: 2, timeoutMs: 6500 }); // line 26
+const step27 = await run('step 27', { retries: 3, timeoutMs: 6750 }); // line 27
+const step28 = await run('step 28', { retries: 0, timeoutMs: 7000 }); // line 28
+const step29 = await run('step 29', { retries: 1, timeoutMs: 7250 }); // line 29
+// line 30: this line is long on purpose and must wrap on paper rather than run off the edge of the sheet this line is long on purpose and must wrap on paper rather than run off the edge of the sheet END-OF-LINE-30
+const step31 = await run('step 31', { retries: 3, timeoutMs: 7750 }); // line 31
+const step32 = await run('step 32', { retries: 0, timeoutMs: 8000 }); // line 32
+const step33 = await run('step 33', { retries: 1, timeoutMs: 8250 }); // line 33
+const step34 = await run('step 34', { retries: 2, timeoutMs: 8500 }); // line 34
+const step35 = await run('step 35', { retries: 3, timeoutMs: 8750 }); // line 35
+const step36 = await run('step 36', { retries: 0, timeoutMs: 9000 }); // line 36
+const step37 = await run('step 37', { retries: 1, timeoutMs: 9250 }); // line 37
+const step38 = await run('step 38', { retries: 2, timeoutMs: 9500 }); // line 38
+const step39 = await run('step 39', { retries: 3, timeoutMs: 9750 }); // line 39
+// line 40: this line is long on purpose and must wrap on paper rather than run off the edge of the sheet this line is long on purpose and must wrap on paper rather than run off the edge of the sheet END-OF-LINE-40
+const step41 = await run('step 41', { retries: 1, timeoutMs: 10250 }); // line 41
+const step42 = await run('step 42', { retries: 2, timeoutMs: 10500 }); // line 42
+const step43 = await run('step 43', { retries: 3, timeoutMs: 10750 }); // line 43
+const step44 = await run('step 44', { retries: 0, timeoutMs: 11000 }); // line 44
+const step45 = await run('step 45', { retries: 1, timeoutMs: 11250 }); // line 45
+const step46 = await run('step 46', { retries: 2, timeoutMs: 11500 }); // line 46
+const step47 = await run('step 47', { retries: 3, timeoutMs: 11750 }); // line 47
+const step48 = await run('step 48', { retries: 0, timeoutMs: 12000 }); // line 48
+const step49 = await run('step 49', { retries: 1, timeoutMs: 12250 }); // line 49
+// line 50: this line is long on purpose and must wrap on paper rather than run off the edge of the sheet this line is long on purpose and must wrap on paper rather than run off the edge of the sheet END-OF-LINE-50
+const step51 = await run('step 51', { retries: 3, timeoutMs: 12750 }); // line 51
+const step52 = await run('step 52', { retries: 0, timeoutMs: 13000 }); // line 52
+const step53 = await run('step 53', { retries: 1, timeoutMs: 13250 }); // line 53
+const step54 = await run('step 54', { retries: 2, timeoutMs: 13500 }); // line 54
+const step55 = await run('step 55', { retries: 3, timeoutMs: 13750 }); // line 55
+const step56 = await run('step 56', { retries: 0, timeoutMs: 14000 }); // line 56
+const step57 = await run('step 57', { retries: 1, timeoutMs: 14250 }); // line 57
+const step58 = await run('step 58', { retries: 2, timeoutMs: 14500 }); // line 58
+const step59 = await run('step 59', { retries: 3, timeoutMs: 14750 }); // line 59
+// line 60: this line is long on purpose and must wrap on paper rather than run off the edge of the sheet this line is long on purpose and must wrap on paper rather than run off the edge of the sheet END-OF-LINE-60
+const step61 = await run('step 61', { retries: 1, timeoutMs: 15250 }); // line 61
+const step62 = await run('step 62', { retries: 2, timeoutMs: 15500 }); // line 62
+const step63 = await run('step 63', { retries: 3, timeoutMs: 15750 }); // line 63
+const step64 = await run('step 64', { retries: 0, timeoutMs: 16000 }); // line 64
+const step65 = await run('step 65', { retries: 1, timeoutMs: 16250 }); // line 65
+const step66 = await run('step 66', { retries: 2, timeoutMs: 16500 }); // line 66
+const step67 = await run('step 67', { retries: 3, timeoutMs: 16750 }); // line 67
+const step68 = await run('step 68', { retries: 0, timeoutMs: 17000 }); // line 68
+const step69 = await run('step 69', { retries: 1, timeoutMs: 17250 }); // line 69
+// line 70: this line is long on purpose and must wrap on paper rather than run off the edge of the sheet this line is long on purpose and must wrap on paper rather than run off the edge of the sheet END-OF-LINE-70
+</code></pre>
+<h2 id="table-h">A wide table</h2>
+<table id="wide">
+<thead><tr><th>Step</th><th>Owner</th><th>Started</th><th>Finished</th><th>Minutes</th><th>Result</th><th>Notes on the run</th><th>Last column</th></tr></thead>
+<tbody>
+<tr id="row-1"><td>checkout</td><td>ci-bot</td><td>09:00</td><td>09:01</td><td>1.2</td><td>passed</td><td>fetched the repository with full history</td><td>TABLE-END-1</td></tr>
+<tr id="row-2"><td>build</td><td>ci-bot</td><td>09:01</td><td>09:07</td><td>6.4</td><td>passed</td><td>compiled every package with the release flags</td><td>TABLE-END-2</td></tr>
+</tbody>
+</table>
+<p id="outro">The end of the page.</p>
+</body>
+</html>

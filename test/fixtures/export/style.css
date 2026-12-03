@@ -1,0 +1,3 @@
+/* A stylesheet beside the page, with an image of its own. */
+.banner { height: 24px; background: url("stripe.svg") repeat-x; border-radius: 6px; margin: 0 0 16px; }
+pre { background: var(--vivamark-surface, #f6f8fa); border: 1px solid var(--vivamark-border, #d0d7de); padding: 12px; overflow-x: auto; }

@@ -109,6 +109,21 @@ Usage:
       such request, and page script does not run. Never writes the page;
       open never runs it. Exit 0 clean, 1 errors (or no browser), 2 warnings
       only.
+  vivamark export <file.html|file.md> [--html] [--pdf] [-o <file>]
+                [--theme <name>] [--no-notes] [--paper a4|letter] [--json]
+      Save the page as the reviewer sees it: one self-contained HTML file
+      (--html, the default) and/or a PDF (--pdf). The page takes the theme's
+      colours and fonts (--theme, default the configured theme, as the review
+      page starts in), and the review's notes, if the file has a review: each
+      note's mark and number on the page, and the notes, replies and decisions
+      listed after it (--no-notes leaves them out). Stylesheets, scripts,
+      images and fonts in the page's folder are inlined; anything on another
+      host is removed and reported, and the file refuses any request, so it
+      opens offline. The PDF is that page printed by the Chrome or Chromium
+      render uses, kept off the network the same way, with code wrapped and
+      figures fitted to the paper (A4 unless --paper letter). Files go to the
+      current directory as <name>.export.html and .pdf unless -o names one.
+      Never writes the reviewed file.
   vivamark stop
       Stop the background review server.
 
@@ -165,8 +180,9 @@ Environment:
                                   BROWSER="firefox --new-window %s"
                                 Run without a shell. If none starts, the system's
                                 default opens it.
-  VIVAMARK_CHROME               the Chrome or Chromium render draws with (a path,
-                                or a name on PATH); on WSL, one installed in WSL
+  VIVAMARK_CHROME               the Chrome or Chromium render draws with and
+                                export prints PDFs with (a path, or a name on
+                                PATH); on WSL, one installed in WSL
   VIVAMARK_STATE_DIR            state directory (default $XDG_STATE_HOME/vivamark
                                 or ~/.local/state/vivamark)
   VIVAMARK_DISCONNECT_GRACE_MS  how long wait goes on after the review page went
@@ -751,6 +767,107 @@ async function cmdRender(argv: string[]): Promise<void> {
   }
 }
 
+// ---- export -----------------------------------------------------------------------
+
+async function cmdExport(argv: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      html: { type: 'boolean' },
+      pdf: { type: 'boolean' },
+      out: { type: 'string', short: 'o' },
+      theme: { type: 'string' },
+      'no-notes': { type: 'boolean' },
+      paper: { type: 'string' },
+      json: { type: 'boolean' },
+    },
+  });
+  if (positionals.length !== 1) throw new UsageError('export takes exactly one .html or .md file');
+  const file = path.resolve(positionals[0]);
+  if (!/\.(html?|md|markdown)$/i.test(file)) throw new UsageError('export reads .html, .htm, .md and .markdown files');
+  if (!fs.existsSync(file) || !fs.statSync(file).isFile()) fail(`cannot read ${file}: no such file`);
+  const formats = [...(values.html || !values.pdf ? ['html'] : []), ...(values.pdf ? ['pdf'] : [])] as ('html' | 'pdf')[];
+  if (values.out !== undefined && formats.length > 1) throw new UsageError('-o names one file: give --html or --pdf, not both, with it');
+  const paper = (values.paper ?? 'a4').toLowerCase();
+  const exp = await import('./export.js');
+  if (!exp.PAPERS[paper]) throw new UsageError(`--paper takes ${Object.keys(exp.PAPERS).join(' or ')}`);
+  const { THEMES } = await import('./ui/themes.js');
+  let theme: string;
+  if (values.theme !== undefined) {
+    theme = values.theme.trim().toLowerCase();
+    if (!THEMES.some((t) => t.id === theme)) throw new UsageError(`--theme takes one of ${THEMES.map((t) => t.id).join(', ')}`);
+  } else {
+    const { themeConfig } = await import('./daemon.js');
+    theme = themeConfig().theme;
+  }
+  const base = path.basename(file).replace(/\.[^.]+$/, '');
+  const outFor = (ext: 'html' | 'pdf') => path.resolve(values.out ?? `${base}.export.${ext}`);
+  // Never the reviewed file, whatever -o says (non-negotiable 4).
+  const real = (p: string) => {
+    try {
+      return fs.realpathSync(p);
+    } catch {
+      return path.resolve(p);
+    }
+  };
+  for (const f of formats) if (real(outFor(f)) === real(file)) fail(`${outFor(f)} is the page itself: vivamark never writes the reviewed file; choose another -o`);
+
+  // The review's notes, as the review page shows them, from the server that holds them.
+  let review: import('./export.js').ReviewView | null = null;
+  if (!values['no-notes']) {
+    const s = findSession(file);
+    if (s) {
+      const info = await ensureDaemon();
+      review = await request<import('./export.js').ReviewView>(info.port, 'GET', `/api/s/${s.id}`, { token: s.token });
+    }
+  }
+  let built;
+  try {
+    built = exp.buildExport(file, { theme, review });
+  } catch (err) {
+    if (err instanceof exp.ExportError) fail(err.message);
+    throw err;
+  }
+  const result: import('./export.js').ExportResult = {
+    schema: exp.EXPORT_SCHEMA,
+    file,
+    theme,
+    notes: built.notes,
+    agent_notes: built.agent_notes,
+    marks: built.marks,
+    html: null,
+    pdf: null,
+    ...built.report,
+  };
+  let htmlFile: string | null = null;
+  let scratch: string | null = null;
+  if (formats.includes('html')) {
+    htmlFile = outFor('html');
+    fs.writeFileSync(htmlFile, built.html);
+    result.html = { path: htmlFile, bytes: Buffer.byteLength(built.html) };
+  }
+  if (formats.includes('pdf')) {
+    if (!htmlFile) {
+      scratch = exp.scratchDir();
+      htmlFile = path.join(scratch, `${base}.html`);
+      fs.writeFileSync(htmlFile, built.html);
+    }
+    const pdfFile = outFor('pdf');
+    try {
+      const { PAGE_THEMES } = await import('./ui/page-tokens.js');
+      const pdf = await exp.printPdf(htmlFile, pdfFile, { paper, scheme: PAGE_THEMES[theme]?.['--vivamark-scheme'] });
+      result.pdf = { path: pdfFile, bytes: fs.statSync(pdfFile).size, pages: pdf.pages, paper, browser: pdf.browser };
+    } catch (err) {
+      if (err instanceof RenderError) fail(err.message);
+      throw err;
+    } finally {
+      if (scratch) fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  }
+  process.stdout.write(values.json ? JSON.stringify(result) + '\n' : exp.renderExportResult(result));
+}
+
 async function cmdFigures(argv: string[]): Promise<void> {
   const { file, html, json } = readPage('figures', argv);
   const { FIGURES_SCHEMA, pageFigures, renderFigures } = await loadLint();
@@ -834,6 +951,8 @@ export async function main(argv: string[]): Promise<void> {
         return await cmdFigures(rest);
       case 'render':
         return await cmdRender(rest);
+      case 'export':
+        return await cmdExport(rest);
       case 'stop':
         return await cmdStop();
       case '__daemon': {
